@@ -4,27 +4,27 @@ import { Utensils } from "lucide-react";
 import { useEffect, useState } from "react";
 import { createClient } from "@/utils/supabase/client";
 import toast from "react-hot-toast";
+import { useRouter } from "next/navigation";
 
 export default function Navbar() {
-  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [isLoggedIn, setIsLoggedIn] = useState<Boolean | null>(null);
   const supabase = createClient();
+  const router = useRouter();
 
   async function userCheck() {
     const {
       data: { user },
     } = await supabase.auth.getUser();
-    setIsLoggedIn(true);
+    setIsLoggedIn(user !== null);
   }
+  userCheck();
 
   const handleLogout = async () => {
     await supabase.auth.signOut();
     toast.success("Logout successfully");
     setIsLoggedIn(false);
+    router.push("/login");
   };
-
-  useEffect(() => {
-    userCheck();
-  }, []);
 
   return (
     <nav className="fixed w-full z-50 bg-white/80 backdrop-blur-md border-b border-gray-100">
@@ -53,20 +53,19 @@ export default function Navbar() {
         </div>
 
         {isLoggedIn ? (
-          <Link
+          <button
             onClick={() => handleLogout()}
-            href="/login"
             className="bg-gray-900 text-white px-5 py-2.5 rounded-full text-sm font-semibold hover:bg-orange-600 transition-all shadow-md"
           >
             Logout
-          </Link>
+          </button>
         ) : (
-          <Link
-            href="/login"
+          <button
+            onClick={() => router.push("/login")}
             className="bg-gray-900 text-white px-5 py-2.5 rounded-full text-sm font-semibold hover:bg-orange-600 transition-all shadow-md"
           >
             Sign In
-          </Link>
+          </button>
         )}
       </div>
     </nav>

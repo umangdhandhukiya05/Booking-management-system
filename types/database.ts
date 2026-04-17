@@ -123,6 +123,7 @@ export type Database = {
         }
         Returns: string
       }
+      handle_completed_bookings: { Args: never; Returns: undefined }
     }
     Enums: {
       booking_status:
@@ -131,6 +132,7 @@ export type Database = {
         | "cancelled"
         | "completed"
         | "no-show"
+        | "checked-in"
       table_category: "window" | "booth" | "standard" | "outdoor"
     }
     CompositeTypes: {
@@ -268,6 +270,7 @@ export const Constants = {
         "cancelled",
         "completed",
         "no-show",
+        "checked-in",
       ],
       table_category: ["window", "booth", "standard", "outdoor"],
     },

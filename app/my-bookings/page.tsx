@@ -1,9 +1,12 @@
 import { createClient } from "@/utils/supabase/server";
 import { redirect } from "next/navigation";
 import CancelButton from "@/components/CancelButton"; // Import the new component
+import { cleanupOldBooking } from "../actions/booking";
 
 export default async function MyBookingsPage() {
   const supabase = await createClient();
+
+  await supabase.rpc("handle_completed_bookings");
 
   const {
     data: { user },

@@ -8,6 +8,7 @@ export type TavailableTables = {
   created_at: string | null;
   id: string;
   is_active: boolean | null;
+  is_booked?: boolean;
   table_number: string;
   updated_at: string | null;
   bookings: {
@@ -19,22 +20,24 @@ export type TavailableTables = {
       | "cancelled"
       | "completed"
       | "no-show"
+      | "checked-in"
       | null;
+    booking_date: string;
   }[];
-}[];
+};
 
 export async function getAvailableTables(
   date: string,
   guests: number,
   time: string,
-): Promise<TavailableTables> {
+): Promise<TavailableTables[]> {
   const supabase = await createClient();
   const { error, data: tables } = await supabase
     .from("tables")
     .select(
       `
       *,
-      bookings(start_time, end_time, status)
+      bookings(start_time, end_time, status, booking_date)
     `,
     )
     .eq("is_active", true)
@@ -44,7 +47,7 @@ export async function getAvailableTables(
 
   if (error) throw error;
 
-  const availableTables = tables?.filter((table) => {
+  const tablesWithStatus = tables?.map((table) => {
     const hasOverlap = table.bookings.some((b: any) => {
       const bookingStart = b.start_time;
       const bookingEnd = b.end_time;
@@ -54,10 +57,13 @@ export async function getAvailableTables(
       return selectedStart < bookingEnd && selectedEnd > bookingStart;
     });
 
-    return !hasOverlap;
+    return {
+      ...table,
+      is_booked: hasOverlap,
+    };
   });
 
-  return availableTables;
+  return tablesWithStatus || [];
 }
 
 export async function finalizeBooking(
@@ -110,22 +116,59 @@ export async function finalizeBooking(
 export async function cancelBooking(bookingId: string) {
   const supabase = await createClient();
 
-  const { error } = await supabase
+  const { data: bookingData, error: fetchError } = await supabase
+    .from("bookings")
+    .select("booking_date, start_time, status")
+    .eq("id", bookingId)
+    .single();
+
+  if (fetchError || !bookingData) {
+    throw new Error("Booking not found.");
+  }
+
+  const bookingDateTime = new Date(
+    `${bookingData.booking_date}T${bookingData.start_time}`,
+  );
+  const now = new Date();
+
+  const diffInMs = bookingDateTime.getTime() - now.getTime();
+  const twentyFourHoursInMs = 24 * 60 * 60 * 1000;
+
+  if (diffInMs < twentyFourHoursInMs) {
+    throw new Error(
+      "Cancellations must be made at least 24 hours in advance. Please call the cafe.",
+    );
+  }
+
+  const { error: updateError } = await supabase
     .from("bookings")
     .update({ status: "cancelled" })
     .eq("id", bookingId);
 
-  if (error) {
-    console.error("Supabase Update Error:", error);
-    if (error.code === "42501") {
-      throw new Error(
-        "Cancellations must be made at least 24 hours in advance. Please call the cafe.",
-      );
-    }
-    throw new Error("Could not cancel booking. Try again later.");
+  if (updateError) {
+    throw new Error("Database error occurred while cancelling.");
   }
+
   revalidatePath("/my-bookings");
   return { success: true };
+}
+
+export async function cleanupOldBooking() {
+  const supabase = await createClient();
+
+  const { error } = await supabase.rpc("handle_completed_bookings");
+
+  if (error) {
+    console.error(
+      "RPC Error Details:",
+      error.message,
+      error.hint,
+      error.details,
+    );
+
+    throw new Error(`Cleanup failed: ${error.message}`);
+  }
+  revalidatePath("/my-bookings");
 }
 
 function addMinutes(time: string, mins: number) {
